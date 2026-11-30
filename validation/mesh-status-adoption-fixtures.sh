@@ -5,6 +5,7 @@ python3 -B - "$ROOT" <<'PY'
 import hashlib
 import json
 import os
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -124,11 +125,12 @@ class NativeAdoption(unittest.TestCase):
     def test_wrapper_and_package_work_without_staging_source(self):
         _, receipt = self.successful_activation()
         release = Path(receipt['releaseDir'])
-        wrapper = (self.home / '.codex/skills/mesh-status/SKILL.md').read_text()
-        managed_root = self.home / '.local/share/engineering-workstation-bootstrap'
-        copied = managed_root / 'current/skill-library/mesh-status'
-        self.assertIn(f'`{copied / "SKILL.md"}`', wrapper)
-        self.assertEqual(copied.resolve(strict=True), release / 'skill-library/mesh-status')
+        wrapper = (self.home / '.codex/skills/mesh-status/SKILL.md').resolve(strict=True)
+        locator = re.search(r'^Read and follow the complete skill at `([^`]+)`', wrapper.read_text(), re.M)
+        self.assertIsNotNone(locator)
+        entrypoint = (wrapper.parent / locator[1]).resolve(strict=True)
+        copied = entrypoint.parent
+        self.assertEqual(entrypoint, release / 'skill-library/mesh-status/SKILL.md')
         for source in self.source.iterdir():
             self.assertEqual(source.read_bytes(), (copied / source.name).read_bytes())
         self.source.rename(self.source.with_name('source-unavailable'))
