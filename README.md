@@ -15,16 +15,17 @@ Engineering Workstation Bootstrap is an open-source, cross-platform project for 
 This project is an early release candidate.
 
 - macOS foundation: implemented
-- repository validation: passing
+- repository validation: see the checks for the revision under review
 - archive packaging: implemented
 - disposable-home transactional activation and rollback: implemented
 - repeat activation and package reproducibility testing: implemented
 - clean physical-machine installation testing: pending
-- Windows and Linux implementations: planned
+- managed Linux containers: the [cloud adapter](docs/CLOUD-SETUP.md) implements setup, maintenance and doctor for the [linux-cloud-core profile](manifests/cloud.json) on Ubuntu 24.04, with Python 3.13 and Node 24
+- general Linux workstation and native Windows installers: planned
 - Codex and Claude Code CLI installation: declared in the macOS baseline
 - Local secrets/OCR/metadata tools: declared; complete publication-content gate and PII runtime qualification remain pending
 
-Do not treat the current version as a stable installer until the lifecycle tests are complete.
+For an existing managed cloud environment, use `bash bin/workstation-cloud doctor` to check the selected runtime. Setup and maintenance can install packages. The [cloud runbook](docs/CLOUD-SETUP.md) covers prerequisites, retained browser versions and recovery. A passing fixture or hosted check covers its exercised profile; physical installation and agent account enrollment have separate evidence.
 
 ## The problem
 
