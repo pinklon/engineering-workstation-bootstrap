@@ -125,8 +125,10 @@ class NativeAdoption(unittest.TestCase):
         _, receipt = self.successful_activation()
         release = Path(receipt['releaseDir'])
         wrapper = (self.home / '.codex/skills/mesh-status/SKILL.md').read_text()
-        self.assertIn(str(release / 'skill-library/mesh-status/SKILL.md'), wrapper)
-        copied = release / 'skill-library/mesh-status'
+        managed_root = self.home / '.local/share/engineering-workstation-bootstrap'
+        copied = managed_root / 'current/skill-library/mesh-status'
+        self.assertIn(f'`{copied / "SKILL.md"}`', wrapper)
+        self.assertEqual(copied.resolve(strict=True), release / 'skill-library/mesh-status')
         for source in self.source.iterdir():
             self.assertEqual(source.read_bytes(), (copied / source.name).read_bytes())
         self.source.rename(self.source.with_name('source-unavailable'))
