@@ -53,8 +53,10 @@ catalog-resolved read; use that path only within the accepted host scope.
 At intake or resumption, check task authority. Match the requested outcome
 to the installed skill catalog before choosing an executor, trying web
 fallback or asking the owner for a known workflow. For a Reader from a video
-URL, resolve the installed capture/deconstruction skill and its packaged host
-route first. Verify the package identity and current qualification before use.
+URL, open the installed `$build-reasoning-pack` catalog entry and follow its
+loader, ordered layers and packaged host route. The catalog name is a lookup
+key. Verify the version, package identity and current qualification before use.
+Report a missing, denied or stale locator; never substitute a guessed path.
 On mismatch or unavailability, hold that host. Consider a qualified alternate
 only within its current grant. Source inspection, acquisition, verification
 and publication are distinct actions.
