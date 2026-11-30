@@ -40,6 +40,10 @@ this checkout.
 
 ### Mesh-wide discover-before-build (source candidate)
 
+For requests to use an existing capability, follow [task intake and bounded
+evidence lookup](config/codex/AGENTS.md#mesh-wide-discovery-and-bounded-evidence-intake)
+before selecting an executor or falling back to external retrieval.
+
 For new agent tasks across the mesh, consult the [Control Tower mesh discovery
 contract](https://github.com/pinklon/shareplane-control-tower/blob/main/docs/operations/mesh-discovery/README.md)
 and its bounded five-domain pointer index before creating new capabilities,

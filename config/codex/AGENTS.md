@@ -50,45 +50,37 @@ catalog-resolved read; use that path only within the accepted host scope.
 
 ## Mesh-wide discovery and bounded evidence intake
 
-For new tasks or meaningful resumptions, check existing task authority and
-the [Control Tower bounded mesh pointer index](https://github.com/pinklon/shareplane-control-tower/blob/main/docs/operations/mesh-discovery/pointers.v1.json)
-before building a new model, service, connector, harness, skill or publication
-route. Select at most three relevant canonical owner pointers. The index is
-navigation, not qualification or an authority grant.
+At intake or resumption, check task authority. Match the requested outcome
+to the installed skill catalog before choosing an executor, trying web
+fallback or asking the owner for a known workflow. For a Reader from a video
+URL, resolve the installed capture/deconstruction skill and its packaged host
+route first. Verify the package identity and current qualification before use.
+On mismatch or unavailability, hold that host. Consider a qualified alternate
+only within its current grant. Source inspection, acquisition, verification
+and publication are distinct actions.
 
-**Default evidence budget for an ordinary assessment:** read at most three
-canonical owner summaries and two precisely identified supporting receipts;
-at most eight external lookup attempts and 48 KiB of retrieved text in total.
-Keep a small ledger of retrieved source IDs to avoid repeat fetches. Prefer
-current source files, marker-targeted issue excerpts and known receipt links.
-Do not use unbounded `--paginate`, whole-issue comment replay, broad Slack
-history, or full connector manifests for a narrow capability question. Resolve the active managed release through
-`~/.local/share/engineering-workstation-bootstrap/current`, and when the
-pinned helper and manifest are present there, invoke
-`python3 ~/.local/share/engineering-workstation-bootstrap/current/runtime/lib/connector-evidence-slice.py`
-with its `--manifest` argument set to the same release's
-`runtime/manifests/connector-capabilities.json`. Otherwise, when a local pinned
-Workstation checkout exists, use `python3 lib/connector-evidence-slice.py`
-with exact `--id` and `--surface` filters to inspect connector declarations;
-read only its projected output, not the original manifest. Its reported local
-source bytes are not external transport bytes. Account for actual MCP response
-bytes separately and mark that budget UNKNOWN if the transport cannot meter it.
-If limits are reached, stop retrieval, answer with supported findings and
-`EVIDENCE_INCOMPLETE` plus the exact missing proof.
+For new capabilities or unresolved intent, consult the [bounded mesh pointer
+index](https://github.com/pinklon/shareplane-control-tower/blob/main/docs/operations/mesh-discovery/pointers.v1.json)
+before building. Select at most three relevant owner pointers.
 
-For a read-only connector or capability-evidence question on a managed Workstation,
-use `workstation-capability --id <connector-id> --surface <surface>` if the
-command is installed. It uses the same active-release projection and defaults
-to a 2 KiB output cap. If the shortcut is unavailable, use the active-release
-helper described above. A missing managed release must be reported as
-`EVIDENCE_INCOMPLETE`; do not substitute a stale checkout.
+For ordinary assessments, allow three canonical summaries, two identified
+receipts, eight external lookups and 48 KiB retrieved text in total. Track
+source IDs to avoid repeat fetches. Use targeted excerpts. Skip full manifests,
+whole comment threads, broad Slack history and unbounded pagination. At a
+limit, report supported findings and the missing proof as `EVIDENCE_INCOMPLETE`.
+Record a larger budget only for an authorized deep audit.
 
-For a read-only connector or capability-evidence question, use the local
-projection directly. Do not load an execution-routing skill or select an
-executor merely to discover what is installed or qualified. Invoke execution
-routing only when the authorized task actually requires choosing or dispatching
-an execution path; preserve its normal authority and safety gates then. For an explicitly scoped
-deep audit, a separate authorized larger budget can be recorded in the task.
+For connector inventory, skip execution routing. On a managed workstation use
+`workstation-capability --id <id> --surface <surface>` (2 KiB default).
+If the command is absent, use the active release under
+`~/.local/share/engineering-workstation-bootstrap/current/runtime`: invoke
+`python3 lib/connector-evidence-slice.py` from that directory with
+`--manifest manifests/connector-capabilities.json --id <id> --surface <surface>`.
+A missing managed release or evidence bundle is `EVIDENCE_INCOMPLETE`.
+On an unmanaged surface, use the same helper and manifest in a pinned checkout.
+Read only projected output. Meter external response bytes separately from
+local bytes read; report unknown transport size as UNKNOWN. Apply execution
+routing and its authority checks when selecting or dispatching an executor.
 
 Distinguish capability found, installed version, scoped qualification, live
 health observed at a timestamp, lifecycle/supersession, and permission. A
