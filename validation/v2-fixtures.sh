@@ -380,6 +380,12 @@ rg -q '^cgh\(\)' "$fixture_home/.config/engineering-workstation-bootstrap/functi
 rg -q '^lgh\(\)' "$fixture_home/.config/engineering-workstation-bootstrap/functions.zsh"
 test "$(find -L "$fixture_home/.codex/skills" "$fixture_home/.agents/skills" -type f -path '*/layers/*/SKILL.md' | wc -l | tr -d ' ')" = 0
 test -f "$fixture_home/.local/share/engineering-workstation-bootstrap/current/skill-library/layered-fixture/layers/00/SKILL.md"
+# Instruction-only releases copy wrappers byte-for-byte. Both the loader and
+# its relative references must follow the active package across that copy.
+active_library="$fixture_home/.local/share/engineering-workstation-bootstrap/current/skill-library/layered-fixture"
+fixture_wrapper="$fixture_home/.codex/skills/layered-fixture/SKILL.md"
+grep -Fq "\`$active_library/SKILL.md\`" "$fixture_wrapper"
+grep -Fq "from \`$active_library\`" "$fixture_wrapper"
 diff -qr "$tmp/system-preserved" "$fixture_home/.codex/skills/.system"
 test ! -e "$fixture_home/.codex/skills/.system/vsok-ticket-runner"
 test -f "$fixture_home/.local/state/engineering-workstation-bootstrap/backups/fixture-v1/files/.codex/skills/.system/vsok-ticket-runner/SKILL.md"

@@ -208,6 +208,7 @@ if [[ -n "$PRIVATE_PROFILE" ]]; then
     case "$install_root" in codex-skills|agent-skills) ;; *) ws_die "invalid skill install root: $install_root" ;; esac
     library="$release_dir/skill-library/$safe_name"
     cp -R "$source_dir" "$library"
+    active_library="$share_root/current/skill-library/$safe_name"
     active="$release_dir/$install_root/$safe_name"
     mkdir -p "$active"
     cat > "$active/SKILL.md" <<EOF
@@ -218,8 +219,9 @@ description: Managed entrypoint for the externally stored $safe_name skill packa
 
 # Managed skill entrypoint
 
-Read and follow the complete skill at \`$library/SKILL.md\`. Resolve every relative
-reference from \`$library\`. The external package is outside active discovery so
+Verify this entrypoint belongs to the current managed release.
+Read and follow the complete skill at \`$active_library/SKILL.md\`. Resolve every relative
+reference from \`$active_library\`. The external package is outside active discovery so
 its internal layers are not scanned as standalone skills.
 EOF
   done < <(jq -c '.skills[]?' "$PRIVATE_PROFILE")
