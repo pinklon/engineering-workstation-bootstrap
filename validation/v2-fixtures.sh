@@ -380,6 +380,23 @@ rg -q '^cgh\(\)' "$fixture_home/.config/engineering-workstation-bootstrap/functi
 rg -q '^lgh\(\)' "$fixture_home/.config/engineering-workstation-bootstrap/functions.zsh"
 test "$(find -L "$fixture_home/.codex/skills" "$fixture_home/.agents/skills" -type f -path '*/layers/*/SKILL.md' | wc -l | tr -d ' ')" = 0
 test -f "$fixture_home/.local/share/engineering-workstation-bootstrap/current/skill-library/layered-fixture/layers/00/SKILL.md"
+# Resolve the discovered wrapper once and exercise a release switch between
+# opening its entrypoint and following a layer.
+fixture_wrapper="$fixture_home/.codex/skills/layered-fixture/SKILL.md"
+selected_package() {
+  python3 -B - "$fixture_wrapper" <<'PYFIX'
+from pathlib import Path
+import re
+import sys
+wrapper = Path(sys.argv[1]).resolve(strict=True)
+locator = re.search(r'^Read and follow the complete skill at `([^`]+)`', wrapper.read_text(), re.M)[1]
+print((wrapper.parent / locator).resolve(strict=True).parent)
+PYFIX
+}
+pinned_package="$(selected_package)"
+first_release="$(jq -r .releaseDir "$activation_one")"
+test "$pinned_package" = "$first_release/skill-library/layered-fixture"
+test -r "$pinned_package/SKILL.md"
 diff -qr "$tmp/system-preserved" "$fixture_home/.codex/skills/.system"
 test ! -e "$fixture_home/.codex/skills/.system/vsok-ticket-runner"
 test -f "$fixture_home/.local/state/engineering-workstation-bootstrap/backups/fixture-v1/files/.codex/skills/.system/vsok-ticket-runner/SKILL.md"
@@ -408,7 +425,14 @@ test "$(grep -Fxc 'model = "gpt-6-astra"' "$fixture_home/.codex/config.toml")" =
 test "$(grep -Fxc 'approvals_reviewer = "auto_review"' "$fixture_home/.codex/config.toml")" = 1
 test "$(readlink "$fixture_home/.local/share/engineering-workstation-bootstrap/current")" = "$fixture_home/.local/share/engineering-workstation-bootstrap/versions/fixture-v1-fixture-v2"
 diff -qr "$tmp/system-preserved" "$fixture_home/.codex/skills/.system"
+fresh_package="$(selected_package)"
+second_release="$(jq -r .releaseDir "$activation_two")"
+test "$fresh_package" = "$second_release/skill-library/layered-fixture"
+test "$pinned_package" != "$fresh_package"
+test "$pinned_package/layers/00/SKILL.md" -ef "$first_release/skill-library/layered-fixture/layers/00/SKILL.md"
+test ! "$pinned_package/layers/00/SKILL.md" -ef "$fresh_package/layers/00/SKILL.md"
 bash bin/workstation-rollback --receipt "$activation_two" --home "$fixture_home" >/dev/null
+test "$(selected_package)" = "$pinned_package"
 diff -qr "$tmp/system-preserved" "$fixture_home/.codex/skills/.system"
 test "$(grep -Fxc 'model = "fixture-model"' "$fixture_home/.codex/config.toml")" = 1
 test "$(cat "$fixture_home/.local/state/engineering-workstation-bootstrap/current-transaction")" = fixture-v1

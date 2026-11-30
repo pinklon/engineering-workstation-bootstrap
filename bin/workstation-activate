@@ -218,9 +218,11 @@ description: Managed entrypoint for the externally stored $safe_name skill packa
 
 # Managed skill entrypoint
 
-Read and follow the complete skill at \`$library/SKILL.md\`. Resolve every relative
-reference from \`$library\`. The external package is outside active discovery so
-its internal layers are not scanned as standalone skills.
+Resolve the discovered wrapper filename to its physical file once. From the directory
+containing that physical file, resolve the package entrypoint below.
+Read and follow the complete skill at \`../../skill-library/$safe_name/SKILL.md\`.
+Use its physical package directory for every layer and relative reference in this
+invocation, including after a release switch. Stop if the package cannot be resolved.
 EOF
   done < <(jq -c '.skills[]?' "$PRIVATE_PROFILE")
   # Task-scoped media packages stay available by explicit source reference,
