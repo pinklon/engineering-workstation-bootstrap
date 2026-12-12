@@ -28,6 +28,8 @@ if [[ -n "$MODEL_OVERRIDE" ]]; then
 fi
 mkdir -p "$(dirname "$OUTPUT_FILE")"
 input="$(mktemp)"
+optional=''
+trap 'rm -f "$input" "$optional"' EXIT
 optional="$(mktemp)"
 if [[ -n "$SOURCE_FILE" && -f "$SOURCE_FILE" ]]; then
   cp "$SOURCE_FILE" "$input"
@@ -40,7 +42,8 @@ else
   : > "$optional"
 fi
 
-awk -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
+reviewer="$(python3 "$ROOT/lib/codex_policy.py" render "$input")"
+awk -v reviewer="$reviewer" -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
   BEGIN {
     while ((getline item < optional_file) > 0) optional[item] = 1
     close(optional_file)
@@ -48,7 +51,7 @@ awk -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
     banner = "# Managed routine-execution posture; high-risk stops remain in AGENTS.md."
     print banner
     print "approval_policy = \"on-request\""
-    print "approvals_reviewer = \"auto_review\""
+    print "approvals_reviewer = \"" reviewer "\""
     print "sandbox_mode = \"workspace-write\""
     if (model_override != "") print "model = \"" model_override "\""
   }
@@ -65,7 +68,7 @@ awk -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
     }
   }
   $0 == banner { next }
-  /^\[/ {
+  /^[[:space:]]*\[/ {
     finish_section()
     section = $0
     current_mcp = mcp_name($0)
@@ -96,8 +99,6 @@ awk -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
     finish_section()
   }
 ' "$input" > "$OUTPUT_FILE"
-
-rm -f "$input" "$optional"
 
 if [[ -n "$CONNECTOR_PROFILE" ]]; then
   bash "$ROOT/bin/connector-doctor" render --profile "$CONNECTOR_PROFILE" --source "$OUTPUT_FILE" --output "$OUTPUT_FILE"

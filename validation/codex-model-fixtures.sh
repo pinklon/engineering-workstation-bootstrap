@@ -64,3 +64,30 @@ assert after['approval_policy']=='on-request' and after['approvals_reviewer']=='
 print('PASS: managed renderer idempotent; config semantics retained')
 PY
 echo 'PASS: invalid model IDs rejected'
+
+cat > "$t/guardian.toml" <<'TOML'
+approvals_reviewer = 'guardian_subagent' # installed reviewer
+[profiles.test]
+approvals_reviewer = "auto_review"
+TOML
+bash "$ROOT/bin/render-codex-config" --source "$t/guardian.toml" --output "$t/managed.toml"
+python3 "$ROOT/lib/codex_policy.py" check "$t/managed.toml"
+grep -qx 'approvals_reviewer = "guardian_subagent"' "$t/managed.toml"
+bash "$ROOT/bin/render-codex-config" --source "$t/managed.toml" --output "$t/again.toml"
+cmp "$t/managed.toml" "$t/again.toml"
+for invalid in 'approvals_reviewer = "unknown"' 'approvals_reviewer = "guardian_subagent"'; do
+  printf '%s\n' "$invalid" > "$t/invalid.toml"
+  if [[ "$invalid" == *guardian* ]]; then printf '%s\n' "$invalid" >> "$t/invalid.toml"; fi
+  if bash "$ROOT/bin/render-codex-config" --source "$t/invalid.toml" --output "$t/unsafe.toml" 2>/dev/null; then
+    echo 'FAIL: invalid approval reviewer admitted' >&2
+    exit 1
+  fi
+done
+sed '1i\
+[profiles.decoy]
+' "$t/managed.toml" > "$t/nested.toml"
+if python3 "$ROOT/lib/codex_policy.py" check "$t/nested.toml" 2>/dev/null; then
+  echo 'FAIL: nested policy accepted as root policy' >&2
+  exit 1
+fi
+echo 'PASS: guardian reviewer retained and malformed or nested policy rejected'
