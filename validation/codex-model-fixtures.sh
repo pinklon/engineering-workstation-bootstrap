@@ -91,3 +91,30 @@ if python3 "$ROOT/lib/codex_policy.py" check "$t/nested.toml" 2>/dev/null; then
   exit 1
 fi
 echo 'PASS: guardian reviewer retained and malformed or nested policy rejected'
+
+cat > "$t/quoted.toml" <<'TOML'
+'approvals_reviewer' = 'guardian_subagent'
+"approval_policy" = "on-request"
+"sandbox_mode" = "workspace-write"
+[profiles.other]
+approvals_reviewer = "user"
+TOML
+bash "$ROOT/bin/render-codex-config" --source "$t/quoted.toml" --output "$t/quoted.toml"
+python3 - "$t/quoted.toml" <<'PY'
+import sys, tomllib
+with open(sys.argv[1], 'rb') as source:
+    policy = tomllib.load(source)
+assert policy['approvals_reviewer'] == 'guardian_subagent'
+assert policy['profiles']['other']['approvals_reviewer'] == 'user'
+PY
+# Escaped key names are valid TOML. If not normalized, duplicate output must fail.
+for setting in 'approvals_reviewer = "user"' '"approvals_\u0072eviewer" = "guardian_subagent"'; do
+  printf '%s\n' "$setting" > "$t/hold.toml"
+  cp "$t/hold.toml" "$t/original.toml"
+  if bash "$ROOT/bin/render-codex-config" --source "$t/hold.toml" --output "$t/hold.toml" 2>/dev/null; then
+    echo 'FAIL: unsafe root reviewer transition admitted' >&2
+    exit 1
+  fi
+  cmp "$t/original.toml" "$t/hold.toml"
+done
+echo 'PASS: quoted guardian preserved, human reviewer and invalid output leave input untouched'

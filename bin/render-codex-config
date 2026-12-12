@@ -29,8 +29,10 @@ fi
 mkdir -p "$(dirname "$OUTPUT_FILE")"
 input="$(mktemp)"
 optional=''
-trap 'rm -f "$input" "$optional"' EXIT
+staged=''
+trap 'rm -f "$input" "$optional" "$staged"' EXIT
 optional="$(mktemp)"
+staged="$(mktemp "$(dirname "$OUTPUT_FILE")/.codex-render.XXXXXXXX")"
 if [[ -n "$SOURCE_FILE" && -f "$SOURCE_FILE" ]]; then
   cp "$SOURCE_FILE" "$input"
 else
@@ -71,22 +73,19 @@ awk -v reviewer="$reviewer" -v optional_file="$optional" -v model_override="$MOD
   /^[[:space:]]*\[/ {
     finish_section()
     section = $0
-    current_mcp = mcp_name($0)
+    sub(/^[[:space:]]*/, "", section)
+    current_mcp = mcp_name(section)
     mcp_enabled_seen = 0
     print
     next
   }
-  section == "" && model_override != "" && /^[[:space:]]*model[[:space:]]*=/ {
-    next
-  }
-  section == "" && /^[[:space:]]*approval_policy[[:space:]]*=/ {
-    next
-  }
-  section == "" && /^[[:space:]]*approvals_reviewer[[:space:]]*=/ {
-    next
-  }
-  section == "" && /^[[:space:]]*sandbox_mode[[:space:]]*=/ {
-    next
+  section == "" && /=/ {
+    key = $0
+    sub(/[[:space:]]*=.*/, "", key)
+    sub(/^[[:space:]]*/, "", key)
+    if (key ~ /^".*"$/ || key ~ /^\047.*\047$/) key = substr(key, 2, length(key) - 2)
+    if (key == "approval_policy" || key == "approvals_reviewer" || key == "sandbox_mode" ||
+        (key == "model" && model_override != "")) next
   }
   section ~ /^\[mcp_servers\./ && /^[[:space:]]*enabled[[:space:]]*=/ {
     if (optional[current_mcp]) print "enabled = false"
@@ -98,8 +97,10 @@ awk -v reviewer="$reviewer" -v optional_file="$optional" -v model_override="$MOD
   END {
     finish_section()
   }
-' "$input" > "$OUTPUT_FILE"
+' "$input" > "$staged"
 
 if [[ -n "$CONNECTOR_PROFILE" ]]; then
-  bash "$ROOT/bin/connector-doctor" render --profile "$CONNECTOR_PROFILE" --source "$OUTPUT_FILE" --output "$OUTPUT_FILE"
+  bash "$ROOT/bin/connector-doctor" render --profile "$CONNECTOR_PROFILE" --source "$staged" --output "$staged"
 fi
+# Validate the final bytes (including connector edits) before atomic replacement.
+python3 "$ROOT/lib/codex_policy.py" publish "$staged" "$reviewer" "$OUTPUT_FILE"

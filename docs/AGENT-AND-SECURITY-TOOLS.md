@@ -38,7 +38,9 @@ workaround does not qualify the host installation.
 Dependency repair and permission prompts have different causes. New managed profiles
 default to `sandbox_mode = "workspace-write"`, `approval_policy = "on-request"`
 and `approvals_reviewer = "auto_review"`. Rendering keeps an existing
-`guardian_subagent` reviewer. The activation doctor parses root TOML settings
+`guardian_subagent` reviewer. An explicit `user` reviewer stops managed enrollment
+until separately resolved. Rendering validates staged TOML before replacing
+the destination. The activation doctor parses root TOML settings
 so a nested profile cannot satisfy the policy check.
 Automatic review routes eligible approval requests to a reviewer; it does not
 expand filesystem access or enable network access. Installation does not prove
