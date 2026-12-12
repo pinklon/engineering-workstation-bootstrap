@@ -107,8 +107,8 @@ with open(sys.argv[1], 'rb') as source:
 assert policy['approvals_reviewer'] == 'guardian_subagent'
 assert policy['profiles']['other']['approvals_reviewer'] == 'user'
 PY
-# Escaped key names are valid TOML. If not normalized, duplicate output must fail.
-for setting in 'approvals_reviewer = "user"' '"approvals_\u0072eviewer" = "guardian_subagent"'; do
+# Human review and invalid TOML both leave the original in place.
+for setting in 'approvals_reviewer = "user"' 'approvals_reviewer = "unterminated'; do
   printf '%s\n' "$setting" > "$t/hold.toml"
   cp "$t/hold.toml" "$t/original.toml"
   if bash "$ROOT/bin/render-codex-config" --source "$t/hold.toml" --output "$t/hold.toml" 2>/dev/null; then
@@ -118,3 +118,37 @@ for setting in 'approvals_reviewer = "user"' '"approvals_\u0072eviewer" = "guard
   cmp "$t/original.toml" "$t/hold.toml"
 done
 echo 'PASS: quoted guardian preserved, human reviewer and invalid output leave input untouched'
+
+cat > "$t/multi.toml" <<'TOML'
+notes = """
+'approvals_reviewer' = 'guardian_subagent'
+[profiles.fake]
+# Managed routine-execution posture; high-risk stops remain in AGENTS.md.
+"""
+"approvals_\u0072eviewer" = "guardian_subagent"
+[mcp_servers."offline"]
+text = '''
+enabled = true
+[profiles.decoy]
+'''
+enabled = true
+TOML
+echo offline > "$t/optional"
+bash "$ROOT/bin/render-codex-config" --source "$t/multi.toml" --output "$t/out.toml" --optional-mcp-file "$t/optional"
+python3 - "$t/multi.toml" "$t/out.toml" <<'PY'
+from pathlib import Path
+import sys, tomllib
+source, rendered = (tomllib.loads(Path(p).read_text()) for p in sys.argv[1:])
+assert rendered['notes'] == source['notes']
+assert rendered['approvals_reviewer'] == 'guardian_subagent'
+assert rendered['mcp_servers']['offline'] == dict(source['mcp_servers']['offline'], enabled=False)
+PY
+# Even valid TOML must be refused when an unrelated value changed.
+sed 's/decoy/changed/g' "$t/out.toml" > "$t/tamper.toml"
+cp "$t/out.toml" "$t/kept.toml"
+if python3 "$ROOT/lib/codex_policy.py" publish "$t/multi.toml" "$t/tamper.toml" "$t/optional" '' '' "$t/kept.toml" 2>/dev/null; then
+  echo 'FAIL: unrelated content mutation admitted' >&2
+  exit 1
+fi
+cmp "$t/kept.toml" "$t/out.toml"
+echo 'PASS: multiline settings intact and unrelated mutations refused'

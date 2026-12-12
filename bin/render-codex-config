@@ -44,63 +44,10 @@ else
   : > "$optional"
 fi
 
-reviewer="$(python3 "$ROOT/lib/codex_policy.py" render "$input")"
-awk -v reviewer="$reviewer" -v optional_file="$optional" -v model_override="$MODEL_OVERRIDE" '
-  BEGIN {
-    while ((getline item < optional_file) > 0) optional[item] = 1
-    close(optional_file)
-    section = ""
-    banner = "# Managed routine-execution posture; high-risk stops remain in AGENTS.md."
-    print banner
-    print "approval_policy = \"on-request\""
-    print "approvals_reviewer = \"" reviewer "\""
-    print "sandbox_mode = \"workspace-write\""
-    if (model_override != "") print "model = \"" model_override "\""
-  }
-  function mcp_name(header, value) {
-    value = header
-    sub(/^\[mcp_servers\./, "", value)
-    sub(/\]$/, "", value)
-    gsub(/^"|"$/, "", value)
-    return value
-  }
-  function finish_section() {
-    if (section ~ /^\[mcp_servers\./ && optional[current_mcp] && !mcp_enabled_seen) {
-      print "enabled = false"
-    }
-  }
-  $0 == banner { next }
-  /^[[:space:]]*\[/ {
-    finish_section()
-    section = $0
-    sub(/^[[:space:]]*/, "", section)
-    current_mcp = mcp_name(section)
-    mcp_enabled_seen = 0
-    print
-    next
-  }
-  section == "" && /=/ {
-    key = $0
-    sub(/[[:space:]]*=.*/, "", key)
-    sub(/^[[:space:]]*/, "", key)
-    if (key ~ /^".*"$/ || key ~ /^\047.*\047$/) key = substr(key, 2, length(key) - 2)
-    if (key == "approval_policy" || key == "approvals_reviewer" || key == "sandbox_mode" ||
-        (key == "model" && model_override != "")) next
-  }
-  section ~ /^\[mcp_servers\./ && /^[[:space:]]*enabled[[:space:]]*=/ {
-    if (optional[current_mcp]) print "enabled = false"
-    else print
-    mcp_enabled_seen = 1
-    next
-  }
-  { print }
-  END {
-    finish_section()
-  }
-' "$input" > "$staged"
-
+policy_args=("$input" "$staged" "$optional" "$MODEL_OVERRIDE" "$CONNECTOR_PROFILE" "$OUTPUT_FILE")
+python3 "$ROOT/lib/codex_policy.py" render "${policy_args[@]}"
 if [[ -n "$CONNECTOR_PROFILE" ]]; then
   bash "$ROOT/bin/connector-doctor" render --profile "$CONNECTOR_PROFILE" --source "$staged" --output "$staged"
 fi
 # Validate the final bytes (including connector edits) before atomic replacement.
-python3 "$ROOT/lib/codex_policy.py" publish "$staged" "$reviewer" "$OUTPUT_FILE"
+python3 "$ROOT/lib/codex_policy.py" publish "${policy_args[@]}"
