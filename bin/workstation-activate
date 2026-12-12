@@ -63,6 +63,24 @@ if [[ -n "$PRIVATE_PROFILE" ]]; then
   profile_root="$(cd "$(dirname "$PRIVATE_PROFILE")" && pwd -P)"
 fi
 
+# Skill maintenance may pin the current policy pair instead of refreshing it.
+policy_pins="$(jq -ce 'if has("preserveCodexPolicy") then
+  .preserveCodexPolicy | select(type == "object" and keys == ["configSha256","instructionsSha256"]
+    and all(.[]; type == "string" and test("^[a-f0-9]{64}$")))
+  else {} end' "$CONTRACT")" || ws_die "invalid Codex policy pins"
+if [[ "$policy_pins" != '{}' ]]; then
+  jq -e 'has("codexConfigSource") or has("codexConfigSourceSha256") or has("codexModel") | not' "$CONTRACT" >/dev/null \
+    || ws_die "policy preservation conflicts with config or model overrides"
+  config_pin="$(jq -r .configSha256 <<< "$policy_pins")"
+  instructions_pin="$(jq -r .instructionsSha256 <<< "$policy_pins")"
+fi
+
+verify_policy_pair() {
+  [[ -f "$1/config.toml" && -f "$1/AGENTS.md" &&
+     "$(ws_sha256 "$1/config.toml")" == "$config_pin" &&
+     "$(ws_sha256 "$1/AGENTS.md")" == "$instructions_pin" ]]
+}
+
 # A cleanup candidate can supply a private, checksum-bound TOML source without
 # editing the active managed symlink. Existing callers default to the live file.
 codex_config_source="$(jq -r '.codexConfigSource // empty' "$CONTRACT")"
@@ -151,7 +169,6 @@ for runtime_path in bin lib config manifests bootstrap packaging docs skills val
 done
 cp "$ROOT/config/shell.zsh" "$ROOT/config/aliases.zsh" "$ROOT/config/functions.zsh" \
   "$ROOT/config/environment.zsh" "$ROOT/config/prompt.zsh" "$release_dir/config/"
-cp "$ROOT/config/codex/AGENTS.md" "$release_dir/config/codex/AGENTS.md"
 cp "$ROOT/manifests/skills.yaml" "$ROOT/manifests/mcp.yaml" "$ROOT/manifests/environment.yaml" "$release_dir/"
 
 optional_mcp="$backup_root/optional-mcp.txt"
@@ -159,11 +176,19 @@ optional_mcp="$backup_root/optional-mcp.txt"
 if [[ -n "$PRIVATE_PROFILE" ]]; then
   jq -r '.mcp[]? | select(.startup == "disabled") | .name' "$PRIVATE_PROFILE" > "$optional_mcp"
 fi
-render_args=(--source "$codex_config_source"
-  --output "$release_dir/config/codex/config.toml"
-  --optional-mcp-file "$optional_mcp")
-[[ -z "$codex_model" ]] || render_args+=(--model-override "$codex_model")
-bash "$ROOT/bin/render-codex-config" "${render_args[@]}"
+if [[ "$policy_pins" != '{}' ]]; then
+  verify_policy_pair "$TARGET_HOME/.codex" || ws_die "existing Codex policy differs from pins"
+  cp -L "$TARGET_HOME/.codex/config.toml" "$TARGET_HOME/.codex/AGENTS.md" "$release_dir/config/codex/"
+  verify_policy_pair "$release_dir/config/codex" || ws_die "staged Codex policy differs from pins"
+  python3 "$ROOT/lib/codex_policy.py" check "$release_dir/config/codex/config.toml" "$optional_mcp"
+else
+  cp "$ROOT/config/codex/AGENTS.md" "$release_dir/config/codex/AGENTS.md"
+  render_args=(--source "$codex_config_source"
+    --output "$release_dir/config/codex/config.toml"
+    --optional-mcp-file "$optional_mcp")
+  [[ -z "$codex_model" ]] || render_args+=(--model-override "$codex_model")
+  bash "$ROOT/bin/render-codex-config" "${render_args[@]}"
+fi
 
 if [[ -n "$PRIVATE_PROFILE" ]]; then
   github_root="$(jq -r '.shell.githubRoot // empty' "$PRIVATE_PROFILE")"
@@ -342,6 +367,10 @@ if [[ "$manage_skill_roots" == true ]]; then
 fi
 backup_manifest_sha="$(ws_sha256 "$backup_manifest")"
 ws_transition_checkpoint after-backups
+if [[ "$policy_pins" != '{}' ]]; then
+  verify_policy_pair "$TARGET_HOME/.codex" || ws_die "current policy changed before publication"
+  verify_policy_pair "$release_dir/config/codex" || ws_die "staged policy changed before publication"
+fi
 
 previous_current=''
 if [[ -L "$share_root/current" ]]; then
@@ -406,6 +435,10 @@ if ! bash "$release_dir/runtime/bin/workstation-doctor" "${doctor_args[@]}"; the
 fi
 ws_transition_checkpoint after-doctor
 ws_transition_checkpoint before-active-receipt
+if [[ "$policy_pins" != '{}' ]] && ! verify_policy_pair "$TARGET_HOME/.codex"; then
+  printf 'Installed Codex policy differs from pins; invoking receipt recovery.\n' >&2
+  false
+fi
 
 jq --arg completedAt "$(date -u +%Y-%m-%dT%H:%M:%SZ)" --argjson live "$([[ "$TARGET_HOME" == "$(ws_real_dir "$HOME")" ]] && printf true || printf false)" \
   '.status="active" | .phase="active" | .completedAt=$completedAt | .liveHomeActivated=$live' "$receipt" | ws_recovery write-json "$receipt"

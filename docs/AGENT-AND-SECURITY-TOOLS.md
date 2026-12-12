@@ -35,12 +35,28 @@ workaround does not qualify the host installation.
 
 ## Permissions and fresh-session qualification
 
-Dependency repair and permission prompts have different causes. This bootstrap
-already renders Codex with `sandbox_mode = "workspace-write"`,
-`approval_policy = "on-request"`, and `approvals_reviewer = "auto_review"`.
+Dependency repair and permission prompts have different causes. New managed profiles
+default to `sandbox_mode = "workspace-write"`, `approval_policy = "on-request"`
+and `approvals_reviewer = "auto_review"`. Rendering keeps an existing
+`guardian_subagent` reviewer. An explicit `user` reviewer stops managed enrollment
+until separately resolved. Rendering validates staged TOML before replacing
+the destination. The activation doctor parses root TOML settings
+so a nested profile cannot satisfy the policy check.
 Automatic review routes eligible approval requests to a reviewer; it does not
 expand filesystem access or enable network access. Installation does not prove
 that a running desktop or CLI session uses these settings.
+
+For skill maintenance that must preserve the existing Codex files, bind both
+SHA-256 digests in the activation contract under `preserveCodexPolicy`.
+Set `configSha256` to the digest of the resolved `.codex/config.toml` bytes
+and `instructionsSha256` to that of `.codex/AGENTS.md`. Use lowercase hex.
+Omit model and alternate config overrides. Optional servers designated
+disabled in the profile must already be disabled. The installer checks the
+pair during staging, before switching releases and before recording success.
+Missing or changed files stop the transaction. A failure after the switch
+uses the existing receipt recovery. This option preserves these two files
+only. Review the rest of the release separately, including command links.
+Keep the contract private and rehearse with a disposable home first.
 
 Inspect active session permissions, command-line overrides, trusted project
 configuration, selected profiles, user configuration and managed requirements.

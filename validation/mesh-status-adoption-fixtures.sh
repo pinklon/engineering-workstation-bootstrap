@@ -81,6 +81,50 @@ class NativeAdoption(unittest.TestCase):
         self.assertFalse(receipt['liveHomeActivated'])
         return receipt_path, receipt
 
+    def pin_policy(self):
+        codex = self.home / '.codex'
+        config = codex / 'config.toml'
+        config.write_text(config.read_text().replace('auto_review', 'guardian_subagent')
+                          + '# Keep formatting and nested settings.\n[profiles.fixture]\n'
+                          'approvals_reviewer = "auto_review"\n')
+        data = json.loads(self.contract.read_text())
+        data['preserveCodexPolicy'] = {
+            'configSha256': hashlib.sha256(config.read_bytes()).hexdigest(),
+            'instructionsSha256': hashlib.sha256(self.old_agents).hexdigest()}
+        self.contract.write_text(json.dumps(data))
+        return config, data
+
+    def test_pinned_policy_survives_activation_and_rollback(self):
+        config, _ = self.pin_policy()
+        original = config.read_bytes()
+        receipt, _ = self.successful_activation()
+        self.assertEqual(config.read_bytes(), original)
+        self.assertEqual((config.parent / 'AGENTS.md').read_bytes(), self.old_agents)
+        subprocess.run(['bash', str(ROOT / 'bin/workstation-rollback'),
+                        '--receipt', str(receipt), '--home', str(self.home)],
+                       env=self.env, check=True, capture_output=True, timeout=30)
+        self.assertEqual(config.read_bytes(), original)
+        self.assertEqual((config.parent / 'AGENTS.md').read_bytes(), self.old_agents)
+
+    def test_refuse_policy_drift_and_overrides_before_switch(self):
+        config, data = self.pin_policy()
+        pins = data['preserveCodexPolicy']
+        for index, (change, error) in enumerate([
+                ({'codexModel': 'fixture'}, 'conflicts'),
+                ({'codexConfigSource': '/invalid'}, 'conflicts'),
+                ({'preserveCodexPolicy': None}, 'invalid Codex policy pins'),
+                ({'preserveCodexPolicy': {}}, 'invalid Codex policy pins'),
+                ({'preserveCodexPolicy': dict(pins, configSha256='0'*64)}, 'differs from pins'),
+                ({'preserveCodexPolicy': dict(pins, instructionsSha256='0'*64)}, 'differs from pins')]):
+            with self.subTest(change=change):
+                self.contract.write_text(json.dumps(dict(data, **change)))
+                env = dict(self.env, WORKSTATION_TRANSACTION_ID='reject-' + str(index))
+                result = self.activate(env)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn(error, result.stderr)
+                self.assertFalse(config.is_symlink())
+                self.assertFalse((self.home / '.local/share/engineering-workstation-bootstrap/current').is_symlink())
+
     def test_instruction_preserves_original_execution_policy(self):
         data = (ROOT / 'config/codex/AGENTS.md').read_bytes()
         original = data[:431]
